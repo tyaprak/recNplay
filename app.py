@@ -297,6 +297,7 @@ class TrackerWindow(QWidget):
         self.mode_toggle_btn = QPushButton("📐 Compact Mode")
         self.mode_toggle_btn.clicked.connect(self._toggle_mode)
         self.mode_toggle_btn.setStyleSheet("QPushButton { padding: 5px; font-weight: bold; }")
+        self.mode_toggle_btn.setToolTip("Switch between Normal and Compact mode")
         mode_layout.addWidget(self.mode_toggle_btn)
         mode_layout.addStretch()
         self.main_layout.addLayout(mode_layout)
@@ -316,21 +317,26 @@ class TrackerWindow(QWidget):
         self.record_btn = QPushButton("🔴 Record")
         self.record_btn.clicked.connect(self._toggle_recording)
         self.record_btn.setStyleSheet("QPushButton { font-weight: bold; padding: 8px; }")
+        self.record_btn.setToolTip("Start/Stop recording mouse and keyboard events")
         
         self.load_btn = QPushButton("📂 Load")
         self.load_btn.clicked.connect(self._load_recording)
+        self.load_btn.setToolTip("Load recorded events from a JSON file")
         
         self.save_btn = QPushButton("💾 Save")
         self.save_btn.clicked.connect(self._save_recording)
         self.save_btn.setEnabled(False)
+        self.save_btn.setToolTip("Save recorded events to a JSON file")
         
         self.clear_btn = QPushButton("🗑️ Clear")
         self.clear_btn.clicked.connect(self._clear_events)
         self.clear_btn.setEnabled(False)
+        self.clear_btn.setToolTip("Clear all recorded events")
         
         self.exit_btn = QPushButton("🚪 Exit")
         self.exit_btn.clicked.connect(self._safe_exit)
         self.exit_btn.setStyleSheet("QPushButton { background-color: #ff6666; color: white; font-weight: bold; padding: 8px; }")
+        self.exit_btn.setToolTip("Exit the application")
         
         btn_layout1.addWidget(self.record_btn)
         btn_layout1.addWidget(self.load_btn)
@@ -347,13 +353,16 @@ class TrackerWindow(QWidget):
         self.play_btn.clicked.connect(self._play_recording)
         self.play_btn.setEnabled(False)
         self.play_btn.setStyleSheet("QPushButton { font-weight: bold; padding: 8px; }")
+        self.play_btn.setToolTip("Play recorded events")
         
         repeat_label = QLabel("Repeat:")
+        self.repeat_label = repeat_label
         self.repeat_spin = QSpinBox()
         self.repeat_spin.setMinimum(1)
         self.repeat_spin.setMaximum(1000)
         self.repeat_spin.setValue(1)
         self.repeat_spin.setMaximumWidth(80)
+        self.repeat_spin.setToolTip("Number of times to repeat playback")
         
         btn_layout2.addWidget(self.play_btn)
         btn_layout2.addWidget(repeat_label)
@@ -383,6 +392,18 @@ class TrackerWindow(QWidget):
         self.main_layout.addWidget(self.events_display)
 
         self.setLayout(self.main_layout)
+        
+        # Store original button texts
+        self.button_texts = {
+            'record': '🔴 Record',
+            'record_stop': '⏹️ Stop',
+            'load': '📂 Load',
+            'save': '💾 Save',
+            'clear': '🗑️ Clear',
+            'exit': '🚪 Exit',
+            'play': '▶️ Play',
+            'play_stop': '⏹️ Stop Play'
+        }
 
     def _toggle_mode(self):
         """Toggle between normal and compact mode."""
@@ -398,6 +419,14 @@ class TrackerWindow(QWidget):
         self.compact_mode = False
         self.mode_toggle_btn.setText("📐 Compact Mode")
         
+        # Restore button texts
+        self.record_btn.setText(self.button_texts['record'] if not self.recording else self.button_texts['record_stop'])
+        self.load_btn.setText(self.button_texts['load'])
+        self.save_btn.setText(self.button_texts['save'])
+        self.clear_btn.setText(self.button_texts['clear'])
+        self.exit_btn.setText(self.button_texts['exit'])
+        self.play_btn.setText(self.button_texts['play'] if not self.is_playing else self.button_texts['play_stop'])
+        
         # Show all widgets
         self.pos_label.setVisible(True)
         self.click_label.setVisible(True)
@@ -406,9 +435,10 @@ class TrackerWindow(QWidget):
         self.progress_label.setVisible(True)
         self.display_label.setVisible(True)
         self.events_display.setVisible(True)
+        self.repeat_label.setVisible(True)
         
-        # Reset window flags to normal
-        self.setWindowFlags(Qt.Window | Qt.WindowStaysOnTopHint)
+        # Reset window flags to frameless but with custom title bar
+        self.setWindowFlags(Qt.Window | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint)
         
         # Remove fixed size constraint
         self.setMinimumSize(0, 0)
@@ -431,6 +461,14 @@ class TrackerWindow(QWidget):
         self.compact_mode = True
         self.mode_toggle_btn.setText("📐 Normal Mode")
         
+        # Change buttons to icon-only mode
+        self.record_btn.setText('🔴' if not self.recording else '⏹️')
+        self.load_btn.setText('📂')
+        self.save_btn.setText('💾')
+        self.clear_btn.setText('🗑️')
+        self.exit_btn.setText('🚪')
+        self.play_btn.setText('▶️' if not self.is_playing else '⏹️')
+        
         # Hide non-essential widgets
         self.pos_label.setVisible(False)
         self.click_label.setVisible(False)
@@ -439,14 +477,15 @@ class TrackerWindow(QWidget):
         self.progress_label.setVisible(False)
         self.display_label.setVisible(False)
         self.events_display.setVisible(False)
+        self.repeat_label.setVisible(False)
         
         # Set compact window flags first
         self.setWindowFlags(Qt.Window | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool)
         
-        # Set fixed size for compact mode
-        self.setMinimumSize(280, 130)
-        self.setMaximumSize(280, 130)
-        self.resize(280, 130)
+        # Set fixed size for compact mode (slightly wider for icons + spinner)
+        self.setMinimumSize(250, 120)
+        self.setMaximumSize(250, 120)
+        self.resize(250, 120)
         
         # Position at bottom right corner (above taskbar)
         screen = QApplication.desktop().availableGeometry()
@@ -467,7 +506,11 @@ class TrackerWindow(QWidget):
             self.recording_start_time = datetime.now()
             self.ignore_next_left_release = True
             
-            self.record_btn.setText("⏹️ Stop")
+            if self.compact_mode:
+                self.record_btn.setText("⏹️")
+            else:
+                self.record_btn.setText("⏹️ Stop")
+            
             self.record_btn.setStyleSheet(
                 "QPushButton { background-color: #ff4444; color: white; "
                 "font-weight: bold; padding: 8px; }"
@@ -488,7 +531,11 @@ class TrackerWindow(QWidget):
             # Stop recording
             self.recording = False
             
-            self.record_btn.setText("🔴 Record")
+            if self.compact_mode:
+                self.record_btn.setText("🔴")
+            else:
+                self.record_btn.setText("🔴 Record")
+            
             self.record_btn.setStyleSheet("QPushButton { font-weight: bold; padding: 8px; }")
             self.status_label.setText(f"Status: Stopped | Events: {len(self.recorded_events)}")
             self.status_label.setStyleSheet("padding: 5px; font-weight: bold;")
@@ -613,7 +660,12 @@ class TrackerWindow(QWidget):
         
         # Start playback
         self.is_playing = True
-        self.play_btn.setText("⏹️ Stop Play")
+        
+        if self.compact_mode:
+            self.play_btn.setText("⏹️")
+        else:
+            self.play_btn.setText("⏹️ Stop Play")
+        
         self.play_btn.setStyleSheet(
             "QPushButton { background-color: #4444ff; color: white; "
             "font-weight: bold; padding: 8px; }"
@@ -642,7 +694,12 @@ class TrackerWindow(QWidget):
     def _on_playback_finished(self):
         """Handle playback completion."""
         self.is_playing = False
-        self.play_btn.setText("▶️ Play")
+        
+        if self.compact_mode:
+            self.play_btn.setText("▶️")
+        else:
+            self.play_btn.setText("▶️ Play")
+        
         self.play_btn.setStyleSheet("QPushButton { font-weight: bold; padding: 8px; }")
         self.progress_label.setText("Playback completed!")
         
@@ -659,7 +716,12 @@ class TrackerWindow(QWidget):
     def _on_playback_error(self, error_msg):
         """Handle playback error."""
         self.is_playing = False
-        self.play_btn.setText("▶️ Play")
+        
+        if self.compact_mode:
+            self.play_btn.setText("▶️")
+        else:
+            self.play_btn.setText("▶️ Play")
+        
         self.play_btn.setStyleSheet("QPushButton { font-weight: bold; padding: 8px; }")
         self.progress_label.setText("")
         
